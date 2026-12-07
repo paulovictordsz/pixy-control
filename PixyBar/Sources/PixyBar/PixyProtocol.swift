@@ -220,21 +220,23 @@ final class PixyTransport {
         _ = try await send(.setPrivacyTrigger, withUnsafeBytes(of: s.littleEndian) { Array($0) })
     }
 
-    /// Estado real do seguir: a IA só roda com device mode 1. GET_TARGET_TRACK pode dizer 1
-    /// com a câmera em modo manual (após ligar, por exemplo) sem nada acontecer.
+    /// Estado real do seguir: precisa das DUAS coisas, device mode 1 (IA) e target track 1.
+    /// Cada uma sozinha engana: track 1 em modo 0 não roda a IA, e modo 1 com track 0 não segue.
     func isTracking() async throws -> Bool {
-        try await deviceMode() == 1
+        guard try await deviceMode() == 1 else { return false }
+        return try await send(.getTargetTrack).first == 1
     }
 
-    /// Liga: device mode 1 (IA) + SET_TARGET_TRACK 1. Desliga: SET_TARGET_TRACK 0 + device mode 3 (manual).
-    /// Recusado pelo firmware enquanto a câmera está em privacidade (modo 2).
+    /// Liga: device mode 1 (IA) + SET_TARGET_TRACK 1. Desliga: SET_TARGET_TRACK 0 + device mode 0 (manual).
+    /// NÃO usar o modo 3 para desligar: a partir do modo 1 ele religa o seguir (medido em 07/12/2026).
+    /// Ligar é recusado pelo firmware enquanto a câmera está em privacidade (modo 2).
     func setTracking(_ on: Bool) async throws {
         if on {
             try await setDeviceMode(1)
             _ = try await send(.setTargetTrack, [1] + [UInt8](repeating: 0, count: 12))
         } else {
             _ = try await send(.setTargetTrack, [0] + [UInt8](repeating: 0, count: 12))
-            try await setDeviceMode(3)
+            try await setDeviceMode(0)
         }
     }
 }

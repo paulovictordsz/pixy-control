@@ -123,7 +123,7 @@ final class PixyController: ObservableObject {
         guard connected else { return }
         let mode = (try? await transport.deviceMode()) ?? 0
         privacy = mode == 2
-        tracking = mode == 1
+        tracking = (try? await transport.isTracking()) ?? false
         await applyDesiredTracking()
         await readPositions()
     }
@@ -162,7 +162,7 @@ final class PixyController: ObservableObject {
             flipH = (try? await transport.flip(1)) ?? false
             flipV = (try? await transport.flip(2)) ?? false
             let mode = (try? await transport.deviceMode()) ?? 0
-            tracking = mode == 1
+            tracking = (try? await transport.isTracking()) ?? false
             privacy = mode == 2
             if let t = try? await transport.privacyTriggerSeconds() {
                 // Sincroniza com o que está no firmware (pode ter sido mudado pelo EMEET STUDIO).
@@ -259,14 +259,18 @@ final class PixyController: ObservableObject {
         await run(label) { try await transport.setPrivacyTriggerSeconds(value) }
     }
 
-    /// Privacidade: a câmera aponta para baixo (-90°). Ao sair, o firmware volta o tilt para 0°.
+    /// Privacidade: a câmera aponta para baixo (-90°). Sai pelo modo 0 (manual), que levanta a câmera
+    /// sem religar o seguir; depois o seguir é reaplicado conforme a escolha salva.
     func setPrivacy(_ on: Bool) async {
         privacy = on
-        await run(on ? "Privacidade ligada" : "Privacidade desligada") { try await transport.setDeviceMode(on ? 2 : 3) }
+        await run(on ? "Privacidade ligada" : "Privacidade desligada") { try await transport.setDeviceMode(on ? 2 : 0) }
         scheduleReadback()
-        if !on {
+        if on {
+            tracking = false
+        } else {
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             await applyDesiredTracking()
+            tracking = (try? await transport.isTracking()) ?? false
         }
     }
 
@@ -275,6 +279,12 @@ final class PixyController: ObservableObject {
         trackingDesired = on
         UserDefaults.standard.set(on, forKey: "pixybar.tracking")
         await run("Seguir \(on ? "ligado" : "desligado")") { try await transport.setTracking(on) }
+        // Confere na câmera: o toggle mostra o estado real, não o pedido.
+        if let actual = try? await transport.isTracking(), actual != on {
+            tracking = actual
+            status = on ? (privacy ? "Saia da privacidade para seguir" : "A câmera não aceitou ligar o seguir")
+                        : "A câmera não aceitou desligar o seguir"
+        }
     }
 
     /// Garante que a câmera está no modo seguir escolhido pelo usuário (se o firmware perdeu o estado).

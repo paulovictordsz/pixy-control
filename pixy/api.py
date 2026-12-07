@@ -76,17 +76,18 @@ class PixyApi:
         return self.cam.get("GET_TARGET_TRACK")
 
     def is_tracking(self) -> bool:
-        """O seguir só roda com device mode 1 (IA)."""
-        return _u8(self.cam.get("GET_DEVICE_MODE")) == 1
+        """Seguindo de verdade = device mode 1 (IA) E target track 1."""
+        return _u8(self.cam.get("GET_DEVICE_MODE")) == 1 and _u8(self.cam.get("GET_TARGET_TRACK")) == 1
 
     def set_tracking(self, on: bool):
-        """Liga: device mode 1 + SET_TARGET_TRACK 1. Desliga: SET_TARGET_TRACK 0 + device mode 3.
+        """Liga: device mode 1 + SET_TARGET_TRACK 1. Desliga: SET_TARGET_TRACK 0 + device mode 0.
+        Não usar o modo 3 para desligar: a partir do modo 1 ele religa o seguir.
         Recusado pelo firmware em modo privacidade (2)."""
         if on:
             self.cam.set("SET_DEVICE_MODE", b"\x01")
             return self.cam.set("SET_TARGET_TRACK", b"\x01" + bytes(12))
         self.cam.set("SET_TARGET_TRACK", b"\x00" + bytes(12))
-        return self.cam.set("SET_DEVICE_MODE", b"\x03")
+        return self.cam.set("SET_DEVICE_MODE", b"\x00")
 
     # ---- gimbal / motor (device type 3) ---------------------------------
     def get_gimbal_mode(self):

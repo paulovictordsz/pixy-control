@@ -24,6 +24,20 @@ enum SelfTest {
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
                 print(String(format: "  pan de volta %.2f", try await t.motorPosition(.pan).current))
             }
+            if CommandLine.arguments.contains("--follow") {
+                // Liga e desliga o seguir pelo mesmo código do app, conferindo o estado real.
+                try await t.setTracking(true)
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                let on = try await t.isTracking()
+                try await t.setTracking(false)
+                var offs: [Bool] = []
+                for _ in 0..<3 {
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    offs.append(try await t.isTracking())
+                }
+                print("seguir: ligou=\(on) | após desligar (1,5/3/4,5 s)=\(offs) | device mode \(try await t.deviceMode())")
+                guard on, !offs.contains(true) else { print("FALHA: seguir não obedeceu"); return 3 }
+            }
             print("OK")
             return 0
         } catch {
